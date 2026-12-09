@@ -90,7 +90,9 @@ export function useLive() {
 export function useLiveEvent(types: string[], fn: (e: LiveEvent) => void) {
   const { subscribe } = useLive();
   const fnRef = useRef(fn);
-  fnRef.current = fn;
+  useEffect(() => {
+    fnRef.current = fn;
+  });
   const key = types.join(",");
   useEffect(
     () =>

@@ -3,7 +3,7 @@
 import { clsx } from "clsx";
 import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Legend, TimeChart, type SeriesDef } from "@/components/dashboard/charts";
 import { ButtonLink } from "@/components/ui/button";
 import { Card, CardHeader, Empty, PageHeader, Skeleton } from "@/components/ui/card";
@@ -25,7 +25,7 @@ export default function OverviewPage() {
   const overview = useApi<Overview>("/overview", { refresh: 10_000 });
   const live = useApi<{ backends: LiveBackend[] }>("/live", { refresh: 5_000 });
   const activity = useApi<Activity[]>("/activity", { refresh: 15_000 });
-  const since = useMemo(() => new Date(Date.now() - 15 * 60_000).toISOString(), []);
+  const [since] = useState(() => new Date(Date.now() - 15 * 60_000).toISOString());
   const past = useApi<{ points: GatewayPoint[] }>(`/gateway/metrics?from=${encodeURIComponent(since)}&step=10s`);
   const now = useNow(5000);
 

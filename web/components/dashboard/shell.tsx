@@ -18,6 +18,7 @@ import { browser } from "react-dom";
 import { Logo } from "@/components/logo";
 import { ToastProvider } from "@/components/ui/toast";
 import { api, clearToken, getToken } from "@/lib/api";
+import { useNow } from "@/lib/hooks";
 import { LiveProvider, useLive } from "@/lib/live";
 
 const nav = [
@@ -60,7 +61,10 @@ export function DashboardShell({ children }: { children: ReactNode }) {
 
 function Frame({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const [menuOpen, setMenuOpen] = useState(false);
+  // the menu is open for one path only, so navigating closes it without an effect
+  const [openAt, setOpenAt] = useState<string | null>(null);
+  const menuOpen = openAt === pathname;
+  const setMenuOpen = (v: boolean) => setOpenAt(v ? pathname : null);
   const [email, setEmail] = useState<string>("");
 
   useEffect(() => {
@@ -68,7 +72,6 @@ function Frame({ children }: { children: ReactNode }) {
       .then((u) => setEmail(u.email))
       .catch(() => {});
   }, []);
-  useEffect(() => setMenuOpen(false), [pathname]);
 
   return (
     <div className="flex min-h-screen">
@@ -149,7 +152,8 @@ function Frame({ children }: { children: ReactNode }) {
 
 function ConnectionBadge() {
   const { conn, tick } = useLive();
-  const fresh = tick && Date.now() - new Date(tick.time).getTime() < 5000;
+  const now = useNow(1000);
+  const fresh = tick && now - new Date(tick.time).getTime() < 5000;
   const label =
     conn === "open" ? (fresh ? "Live" : "Connected, gateway silent") : conn === "connecting" ? "Connecting…" : "Reconnecting…";
   return (
