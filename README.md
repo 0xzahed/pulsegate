@@ -7,7 +7,17 @@
 - **Built-in chaos testing**: kill, slow down or break a demo server from the dashboard and watch the gateway react.
 - **Dashboard**: live traffic, health, latency charts, pool and server management over WebSocket.
 
-> **Status:** early development. The backend (gateway, health checker, API) is complete and tested. The dashboard has the Overview and Pools pages; Monitors, Incidents, Chaos, Alerts, Status pages and the public status page are still being built. See [Roadmap](#roadmap).
+![PulseGate dashboard](docs/screenshots/overview.png)
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/server.png" alt="Server detail"></td>
+    <td><img src="docs/screenshots/incidents.png" alt="Incidents"></td>
+    <td><img src="docs/screenshots/status-page.png" alt="Public status page"></td>
+  </tr>
+</table>
+
+> **Status:** feature complete for a first release. Backend and dashboard are tested end to end with the bundled demo servers. See [Roadmap](#roadmap) for what is next.
 
 ## Contents
 
@@ -42,13 +52,13 @@
 | `gateway` | Reverse proxy. Picks a backend per request, retries idempotent requests, ejects failing backends, rate limits per IP, exposes Prometheus metrics at `/_pulsegate/metrics`. |
 | `pulse` | Runs health checks and monitors on a schedule, computes scores, opens and resolves incidents, sends alerts. |
 | `api` | REST + WebSocket control plane (JWT auth) used by the dashboard. |
-| `web` (Next.js) | Landing page and dashboard. |
+| `dashboard` (Next.js) | Landing page, dashboard and public status pages. |
 | `postgres` | TimescaleDB for config, check history, metrics and incidents. |
 | `redis` | Live health state, pub/sub event bus, chaos flags. |
 
 ## Quick start
 
-Requirements: Docker with Compose, and Node.js 20+ with pnpm for the dashboard.
+Requirements: Docker with Compose. Node.js 22+ with pnpm is only needed to develop the dashboard.
 
 ```bash
 git clone https://github.com/0xzahed/pulsegate.git
@@ -57,12 +67,10 @@ cd pulsegate
 cp .env.example .env
 # edit .env: set JWT_SECRET (openssl rand -hex 32) and ADMIN_PASSWORD
 
-docker compose up -d        # backend, demo servers, database
-
-cd web
-pnpm install
-pnpm dev                    # http://localhost:3000
+docker compose up -d --build   # backend, demo servers, database and dashboard
 ```
+
+To work on the dashboard with hot reload, stop the `dashboard` container (`docker compose stop dashboard`) and run `cd web && pnpm install && pnpm dev`.
 
 | URL | What |
 |---|---|
@@ -89,17 +97,37 @@ Secrets and alert delivery come from environment variables (`.env`):
 | `JWT_SECRET` | Signs login tokens. At least 32 random characters |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Admin account created on first start |
 | `TELEGRAM_BOT_TOKEN` | Optional, enables Telegram alerts |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Optional, enables email alerts |
-| `NEXT_PUBLIC_API_URL` (web) | API address for the dashboard. Defaults to `http://localhost:8081` |
+| `MAILFLARE_URL`, `MAILFLARE_API_KEY`, `MAILFLARE_MAILBOX_ID`, `MAILFLARE_FROM` | Optional, send email alerts through [Mailflare](#email-alerts-with-mailflare). Used instead of SMTP when `MAILFLARE_URL` is set |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Optional, send email alerts over plain SMTP |
+| `PUBLIC_API_URL`, `PUBLIC_GATEWAY_URL` | Addresses the browser uses to reach the API and gateway. Baked into the dashboard image at build time. Default `http://localhost:8081` and `:8080` |
+| `CORS_ORIGIN` | Dashboard origin the API accepts. Default `http://localhost:3000` |
 
 Gateway and health tuning live in [`config/pulsegate.yaml`](config/pulsegate.yaml) (check interval, thresholds, slow start, rate limit, retries). The `seed` section is only read on the first start; after that, manage pools and servers from the dashboard.
+
+### Email alerts with Mailflare
+
+[Mailflare](https://github.com/hieunc229/mailflare) is a self-hosted email server and workspace. PulseGate can send alert emails through its HTTP API, so you do not need an SMTP account.
+
+1. Run Mailflare, add your domain and create a mailbox to send from.
+2. In Mailflare, open **Settings → API keys** and create a key with the `send` scope.
+3. Put these in `.env`, then run `scripts/redeploy.sh api pulse`:
+
+   ```
+   MAILFLARE_URL=https://mail.example.com
+   MAILFLARE_API_KEY=...
+   MAILFLARE_MAILBOX_ID=...      # the sending mailbox id
+   MAILFLARE_FROM=alerts@example.com
+   ```
+4. In the dashboard, add an **Email** channel under **Alerts** and press **Send test**.
+
+PulseGate only talks to Mailflare over HTTP and includes none of its code. Mailflare is licensed AGPL-3.0, so check its terms if you modify and host it.
 
 ## Balancing algorithms
 
 | Algorithm | Behaviour |
 |---|---|
 | `round_robin` | Equal turns. |
-| `least_connections` | Fewest in-flight requests. |
+| `least_conn` | Fewest in-flight requests. |
 | `weighted` | Smooth weighted round robin (nginx style). |
 | `adaptive` | Health-weighted least connections: in-flight requests divided by effective weight, where effective weight is `weight × score/100 × slow-start factor`. Ties are broken by smooth weighted round robin. |
 
@@ -193,12 +221,14 @@ Notes:
 - [x] Gateway with four algorithms, retries, ejection, rate limiting, Prometheus metrics
 - [x] Health scoring, incidents, Telegram and email alerts
 - [x] Control API and WebSocket events
-- [x] Landing page, login, dashboard Overview and Pools
-- [ ] Dashboard: server detail, Monitors, Incidents, Chaos, Alerts, Status pages
-- [ ] Public status page (`/status/[slug]`)
-- [ ] Dashboard Dockerfile and compose service
-- [ ] Screenshots in this README
-- [ ] CI (Go tests, lint, build)
+- [x] Landing page, login and the full dashboard: Overview, Pools, server detail, Monitors, Incidents, Chaos, Alerts, Status pages
+- [x] Public status page (`/status/[slug]`)
+- [x] Dashboard Dockerfile and compose service
+- [x] Email alerts through Mailflare or SMTP
+- [x] CI (Go tests, lint, build)
+- [ ] Tests for the `api`, `store` and `pulse` packages
+- [ ] Multiple users and roles
+- [ ] Webhook alert channel
 
 ## Contributing
 
@@ -215,4 +245,4 @@ Do not open a public issue for a vulnerability. Report it privately through GitH
 
 ## License
 
-No license has been chosen yet. Until one is added, all rights are reserved. [MIT](https://choosealicense.com/licenses/mit/) is a common choice for projects like this.
+[MIT](LICENSE).
