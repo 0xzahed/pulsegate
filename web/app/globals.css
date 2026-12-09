@@ -1,0 +1,90 @@
+@import "tailwindcss";
+
+/*
+  PulseGate visual language: a quiet operations console.
+  Warm paper background, near-black ink, hairline borders, and colour used
+  only to mean something (healthy, degraded, down, recovering).
+*/
+@theme {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+
+  --color-paper: #f6f5f1;
+  --color-surface: #ffffff;
+  --color-sunken: #efede7;
+  --color-ink: #161614;
+  --color-ink-2: #55544e;
+  --color-ink-3: #8b8a82;
+  --color-line: #e4e2da;
+  --color-line-strong: #cfccc1;
+
+  --color-brand: #14613f;
+  --color-brand-ink: #0e4a30;
+  --color-brand-soft: #e3efe8;
+
+  --color-ok: #1f7a4a;
+  --color-ok-soft: #e4f1ea;
+  --color-warn: #a2590d;
+  --color-warn-soft: #f8ecdc;
+  --color-bad: #b42318;
+  --color-bad-soft: #f9e3e0;
+  --color-info: #2a55c4;
+  --color-info-soft: #e3e9f8;
+  --color-idle: #8b8a82;
+  --color-idle-soft: #eceae4;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+}
+
+html {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+::selection {
+  background: var(--color-brand-soft);
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+/* traffic dashes on the landing diagram */
+@keyframes flow {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+.flow-line {
+  stroke-dasharray: 4 8;
+  animation: flow 1.2s linear infinite;
+}
+.flow-line-slow {
+  stroke-dasharray: 4 8;
+  animation: flow 4s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .flow-line,
+  .flow-line-slow {
+    animation: none;
+  }
+}
+
+dialog::backdrop {
+  background: rgb(22 22 20 / 0.35);
+}
