@@ -43,9 +43,15 @@ type Sender struct {
 	smtpUser      string
 	smtpPass      string
 	smtpFrom      string
+
+	// Mailflare (https://github.com/hieunc229/mailflare) is preferred for email when configured.
+	mailflareURL     string
+	mailflareKey     string
+	mailflareMailbox string
+	mailflareFrom    string
 }
 
-// FromEnv reads TELEGRAM_BOT_TOKEN and SMTP_* variables.
+// FromEnv reads TELEGRAM_BOT_TOKEN, MAILFLARE_* and SMTP_* variables.
 func FromEnv() *Sender {
 	port := os.Getenv("SMTP_PORT")
 	if port == "" {
@@ -64,6 +70,11 @@ func FromEnv() *Sender {
 		smtpUser:      os.Getenv("SMTP_USER"),
 		smtpPass:      os.Getenv("SMTP_PASS"),
 		smtpFrom:      from,
+
+		mailflareURL:     strings.TrimRight(os.Getenv("MAILFLARE_URL"), "/"),
+		mailflareKey:     os.Getenv("MAILFLARE_API_KEY"),
+		mailflareMailbox: os.Getenv("MAILFLARE_MAILBOX_ID"),
+		mailflareFrom:    os.Getenv("MAILFLARE_FROM"),
 	}
 }
 
@@ -73,6 +84,9 @@ func (s *Sender) Send(ctx context.Context, ch store.AlertChannel, m Message) err
 	case "telegram":
 		return s.telegram(ctx, ch.Target, m)
 	case "email":
+		if s.mailflareURL != "" {
+			return s.mailflare(ctx, ch.Target, m)
+		}
 		return s.email(ch.Target, m)
 	}
 	return fmt.Errorf("unknown channel type %q", ch.Type)
@@ -120,9 +134,50 @@ func (s *Sender) telegram(ctx context.Context, chatID string, m Message) error {
 	return nil
 }
 
+// mailflare sends through a Mailflare instance's /api/v1/send endpoint.
+func (s *Sender) mailflare(ctx context.Context, to string, m Message) error {
+	if s.mailflareKey == "" || s.mailflareMailbox == "" || s.mailflareFrom == "" {
+		return errors.New("MAILFLARE_API_KEY, MAILFLARE_MAILBOX_ID and MAILFLARE_FROM must all be set when MAILFLARE_URL is set")
+	}
+	if strings.ContainsAny(to, "\r\n,") || !strings.Contains(to, "@") {
+		return errors.New("invalid email address")
+	}
+	body, _ := json.Marshal(map[string]any{
+		"mailboxId": s.mailflareMailbox,
+		"from":      s.mailflareFrom,
+		"to":        to,
+		"subject":   icon(m.Kind) + " " + strings.ReplaceAll(m.Subject, "\n", " "),
+		"text":      strings.Join(m.Lines, "\n"),
+	})
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.mailflareURL+"/api/v1/send", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+s.mailflareKey)
+	res, err := s.http.Do(req)
+	if err != nil {
+		return fmt.Errorf("mailflare: %s", strings.ReplaceAll(err.Error(), s.mailflareKey, "***"))
+	}
+	defer res.Body.Close()
+	if res.StatusCode < 200 || res.StatusCode > 299 {
+		var e struct {
+			Error   string `json:"error"`
+			Message string `json:"message"`
+		}
+		_ = json.NewDecoder(res.Body).Decode(&e)
+		detail := e.Error
+		if detail == "" {
+			detail = e.Message
+		}
+		return fmt.Errorf("mailflare: %d %s", res.StatusCode, detail)
+	}
+	return nil
+}
+
 func (s *Sender) email(to string, m Message) error {
 	if s.smtpHost == "" || s.smtpFrom == "" {
-		return errors.New("SMTP_HOST and SMTP_FROM (or SMTP_USER) are not set on the pulse/api service")
+		return errors.New("email is not configured: set MAILFLARE_URL (with key, mailbox and from) or SMTP_HOST and SMTP_FROM on the pulse/api service")
 	}
 	if strings.ContainsAny(to, "\r\n") || !strings.Contains(to, "@") {
 		return errors.New("invalid email address")
