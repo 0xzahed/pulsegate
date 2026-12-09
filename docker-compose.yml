@@ -87,5 +87,16 @@ services:
     <<: *demo
     environment: { SERVER_NAME: web-2, REDIS_URL: "redis://redis:6379/0", BASE_LATENCY_MS: "8", CAPACITY: "64" }
 
+  dashboard:
+    build:
+      context: ./web
+      args:
+        NEXT_PUBLIC_API_URL: ${PUBLIC_API_URL:-http://localhost:8081}
+        NEXT_PUBLIC_GATEWAY_URL: ${PUBLIC_GATEWAY_URL:-http://localhost:8080}
+    restart: unless-stopped
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on:
+      api: { condition: service_started }
+
 volumes:
   pgdata:

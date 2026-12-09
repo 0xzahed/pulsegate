@@ -6,11 +6,11 @@
 # script works around that: it turns off the restart policy, asks the process to
 # exit from inside the container, then lets compose recreate it.
 #
-# Usage: scripts/redeploy.sh [service ...]     (default: api pulse gateway web)
+# Usage: scripts/redeploy.sh [service ...]     (default: api pulse gateway dashboard)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 services=("$@")
-[ ${#services[@]} -eq 0 ] && services=(api pulse gateway web)
+[ ${#services[@]} -eq 0 ] && services=(api pulse gateway dashboard)
 
 docker compose build "${services[@]}"
 for s in "${services[@]}"; do
