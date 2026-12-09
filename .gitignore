@@ -1,0 +1,4 @@
+.env
+*.log
+loadtest/results/
+.DS_Store

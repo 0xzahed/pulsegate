@@ -1,0 +1,91 @@
+name: pulsegate
+
+x-backend: &backend
+  build: ./backend
+  image: pulsegate-backend:latest
+  restart: unless-stopped
+  env_file: .env
+  environment: &backend-env
+    DATABASE_URL: postgres://pulsegate:${POSTGRES_PASSWORD:-pulsegate}@postgres:5432/pulsegate?sslmode=disable
+    REDIS_URL: redis://redis:6379/0
+    PULSEGATE_CONFIG: /app/config/pulsegate.yaml
+  volumes:
+    - ./config:/app/config:ro
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+
+x-demo: &demo
+  image: pulsegate-backend:latest
+  restart: unless-stopped
+  command: ["demo"]
+  depends_on:
+    redis: { condition: service_healthy }
+    api: { condition: service_started }
+
+services:
+  postgres:
+    image: timescale/timescaledb:latest-pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pulsegate
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pulsegate}
+      POSTGRES_DB: pulsegate
+    ports: ["127.0.0.1:5544:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pulsegate -d pulsegate"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports: ["127.0.0.1:6390:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    <<: *backend
+    command: ["api"]
+    environment:
+      <<: *backend-env
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+    ports: ["8081:8081"]
+
+  pulse:
+    <<: *backend
+    command: ["pulse"]
+    depends_on:
+      api: { condition: service_started }
+
+  gateway:
+    <<: *backend
+    command: ["gateway"]
+    ports: ["8080:8080"]
+    depends_on:
+      api: { condition: service_started }
+
+  api-1:
+    <<: *demo
+    environment: { SERVER_NAME: api-1, REDIS_URL: "redis://redis:6379/0", BASE_LATENCY_MS: "15", CAPACITY: "64" }
+  api-2:
+    <<: *demo
+    environment: { SERVER_NAME: api-2, REDIS_URL: "redis://redis:6379/0", BASE_LATENCY_MS: "15", CAPACITY: "64" }
+  api-3:
+    <<: *demo
+    environment: { SERVER_NAME: api-3, REDIS_URL: "redis://redis:6379/0", BASE_LATENCY_MS: "10", CAPACITY: "128" }
+  web-1:
+    <<: *demo
+    environment: { SERVER_NAME: web-1, REDIS_URL: "redis://redis:6379/0", BASE_LATENCY_MS: "8", CAPACITY: "64" }
+  web-2:
+    <<: *demo
+    environment: { SERVER_NAME: web-2, REDIS_URL: "redis://redis:6379/0", BASE_LATENCY_MS: "8", CAPACITY: "64" }
+
+volumes:
+  pgdata:

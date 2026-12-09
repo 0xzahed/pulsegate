@@ -1,0 +1,46 @@
+# PulseGate configuration.
+# Pools and backends below are only a seed: they are written to Postgres on the
+# first start. After that, manage them from the dashboard.
+
+gateway:
+  listen: ":8080"
+  rate_limit: { rps: 5000, burst: 10000 }   # per client IP, 0 = off
+  retry_attempts: 1                         # retry on another backend (idempotent requests)
+  request_timeout: 15s
+  eject_after: 3                            # consecutive proxy failures before a fast local eject
+  eject_for: 10s
+
+health:
+  path: /health
+  interval: 5s
+  timeout: 2s
+  fail_threshold: 3
+  pass_threshold: 3
+  target_latency: 200ms
+  slow_start: 60s
+  ewma_alpha: 0.3
+
+alerts:
+  cooldown: 15m
+
+seed:
+  pools:
+    - name: api
+      path_prefix: /api
+      algorithm: adaptive
+      backends:
+        - { name: api-1, url: "http://api-1:9000", weight: 1 }
+        - { name: api-2, url: "http://api-2:9000", weight: 1 }
+        - { name: api-3, url: "http://api-3:9000", weight: 2 }
+    - name: web
+      path_prefix: /
+      algorithm: round_robin
+      backends:
+        - { name: web-1, url: "http://web-1:9000", weight: 1 }
+        - { name: web-2, url: "http://web-2:9000", weight: 1 }
+  monitors:
+    - { name: "Postgres port", type: tcp, target: "postgres:5432" }
+  status_page:
+    slug: demo
+    title: PulseGate Demo
+    description: Live status of the demo services behind the PulseGate gateway.
