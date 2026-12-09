@@ -88,6 +88,7 @@ services:
     environment: { SERVER_NAME: web-2, REDIS_URL: "redis://redis:6379/0", BASE_LATENCY_MS: "8", CAPACITY: "64" }
 
   dashboard:
+    init: true   # Node as PID 1 ignores SIGTERM; tini forwards it so the container stops cleanly
     build:
       context: ./web
       args:
